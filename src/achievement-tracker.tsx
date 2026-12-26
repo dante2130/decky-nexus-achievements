@@ -26,7 +26,7 @@ export function HideTrackerButton() {
   </div>;
 }
 
-export function TrackerControls({ compact = false }: { compact?: boolean }) {
+export function TrackerControls({ compact = false, quickAccess = false }: { compact?: boolean; quickAccess?: boolean }) {
   const { options } = useTrackerState();
   const unavailable = useTrackerOverlayError();
   const locale = useSyncExternalStore(subscribeLanguage, getPluginLanguage);
@@ -47,7 +47,7 @@ export function TrackerControls({ compact = false }: { compact?: boolean }) {
       <div className="nexus-tracker-option" style={{ width: "100%" }}><DropdownItem label={t("Achievements shown")} selectedOption={options.count}
         rgOptions={[1, 2, 3, 4, 5].map(count => ({ data: count, label: String(count) }))}
         onChange={option => save({ count: option.data })} /></div>
-      <div className="nexus-tracker-option" style={{ width: "100%" }}><SliderField label={t("Tracker opacity")} min={20} max={100} step={5} value={options.opacity} showValue
+      <div className="nexus-tracker-option" style={{ width: "100%" }}><SliderField className={quickAccess ? "nexus-quick-access-slider" : undefined} layout={quickAccess ? "below" : undefined} label={t("Tracker opacity")} min={20} max={100} step={5} value={options.opacity} showValue
         onChange={opacity => save({ opacity: Math.round(opacity) })} /></div>
     </>
     {error && <div role="alert">{t("Could not save tracker settings.")}</div>}

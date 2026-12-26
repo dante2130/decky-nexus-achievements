@@ -699,10 +699,20 @@ function SettingsGroup({ title, children }: { title: string; children: ReactNode
   </section>;
 }
 
-function SettingsGroupStyles() {
+function SettingsGroupStyles({ quickAccess = false }: { quickAccess?: boolean }) {
   const field = gamepadDialogClasses?.Field ?? "nexus-native-field";
   const control = gamepadDialogClasses?.FieldChildrenWithIcon;
   const slider = gamepadSliderClasses?.SliderControl;
+  const sliderParts = [
+    gamepadDialogClasses?.FieldLeftColumn,
+    gamepadDialogClasses?.FieldLabelRow,
+    gamepadDialogClasses?.FieldLabel,
+    control,
+    gamepadDialogClasses?.FieldChildrenInner,
+    gamepadSliderClasses?.SliderControlPanelGroup,
+    gamepadSliderClasses?.SliderControlAndNotches,
+    slider,
+  ].filter(Boolean).map(className => `.${className}`).join(", ");
   return <style>{`
     .nexus-settings-group { margin: 28px 0 0; }
     .nexus-settings-group > h3 { margin: 0 0 8px; font-size: 16px; font-weight: 500; color: #dcdedf; }
@@ -721,6 +731,15 @@ function SettingsGroupStyles() {
       background-color: #35383f;
     }
     .nexus-settings-rows .nexus-tracker-controls { gap: 6px !important; }
+    ${quickAccess && sliderParts ? `
+      .nexus-quick-access-slider,
+      .nexus-quick-access-slider > *,
+      .nexus-quick-access-slider :is(${sliderParts}) {
+        min-width: 0 !important;
+        max-width: 100% !important;
+        box-sizing: border-box;
+      }
+    ` : ""}
     ${control && slider ? `
       /* Steam's Quick Access minimum can exceed the padded settings row. */
       .nexus-settings-rows .${field}:has(.${slider}) .${control} {
@@ -1295,7 +1314,7 @@ function Content({ setSteamMenuVisible }: { setSteamMenuVisible: (visible: boole
 
   return (
     <PanelSection title={t("Nexus Achievements")}>
-      <SettingsGroupStyles />
+      <SettingsGroupStyles quickAccess />
       <PanelSectionRow><HideTrackerButton /></PanelSectionRow>
       <SettingsGroup title={t("Achievements")}>
         <PanelSectionRow>
@@ -1311,7 +1330,7 @@ function Content({ setSteamMenuVisible }: { setSteamMenuVisible: (visible: boole
         <PanelSectionRow><TAAccount /></PanelSectionRow>
       </SettingsGroup>
       <SettingsGroup title={t("Achievement tracker")}>
-        <PanelSectionRow><TrackerControls /></PanelSectionRow>
+        <PanelSectionRow><TrackerControls quickAccess /></PanelSectionRow>
       </SettingsGroup>
       <SettingsGroup title={t("Steam integration")}>
         <PanelSectionRow>
@@ -1381,12 +1400,12 @@ function Content({ setSteamMenuVisible }: { setSteamMenuVisible: (visible: boole
             onChange={enabled => update({ enabled })} />
         </PanelSectionRow>
         <PanelSectionRow>
-          <SliderField layout="below" showValue={false} label={<DurationLabel label={t("Normal notification")} seconds={Math.max(soundMinimum("normal"), Math.round(settings.duration / 1000))} />} min={soundMinimum("normal")} max={soundMaximum("normal")} disabled={measuringSound("normal")} step={1}
+          <SliderField className="nexus-quick-access-slider" layout="below" showValue={false} label={<DurationLabel label={t("Normal notification")} seconds={Math.max(soundMinimum("normal"), Math.round(settings.duration / 1000))} />} min={soundMinimum("normal")} max={soundMaximum("normal")} disabled={measuringSound("normal")} step={1}
             value={Math.max(soundMinimum("normal"), Math.round(settings.duration / 1000))}
             onChange={seconds => update({ duration: seconds * 1000 })} />
         </PanelSectionRow>
         {(["rare", "mythic"] as const).map(kind => <PanelSectionRow key={kind}>
-          <SliderField layout="below" showValue={false} label={<DurationLabel label={t(kind === "rare" ? "Rare notification" : "Mythic notification")} seconds={Math.max(soundMinimum(kind), Math.round((settings.notification_durations?.[kind] ?? settings.duration) / 1000))} />}
+          <SliderField className="nexus-quick-access-slider" layout="below" showValue={false} label={<DurationLabel label={t(kind === "rare" ? "Rare notification" : "Mythic notification")} seconds={Math.max(soundMinimum(kind), Math.round((settings.notification_durations?.[kind] ?? settings.duration) / 1000))} />}
             min={soundMinimum(kind)} max={soundMaximum(kind)} disabled={measuringSound(kind)} step={1}
             value={Math.max(soundMinimum(kind), Math.round((settings.notification_durations?.[kind] ?? settings.duration) / 1000))}
             onChange={async seconds => {
