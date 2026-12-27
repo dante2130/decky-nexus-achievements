@@ -50,7 +50,7 @@ test('failed browser connection shows recovery instructions without claiming suc
   const state = fixture({ status: 'disconnected', error: 'browser_unavailable' });
   await state.button('Connect browser session').props.onClick();
   assert.equal(state.calls.some(call => call[0] === 'refresh'), false);
-  assert.ok(state.render().some(node => node.props?.role === 'alert' && node.props.children.includes('Keep TrueAchievements open in the Steam browser, then try connecting again.')));
+  assert.ok(state.render().some(node => node.props?.role === 'alert' && node.props.children.includes('Keep TrueAchievements open in the built-in browser, then try connecting again.')));
   assert.equal(state.button('Disconnect TA session'), undefined);
 });
 

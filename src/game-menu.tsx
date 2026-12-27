@@ -1,6 +1,6 @@
 import { addEventListener, removeEventListener, callable, routerHook } from "@decky/api";
 import { afterPatch, appDetailsClasses, appDetailsHeaderClasses, createReactTreePatcher, findInReactTree,
-  findModule, Focusable, GamepadButton, injectFCTrampoline, mainMenuAppRunningClasses, type Patch } from "@decky/ui";
+  findModule, Focusable, GamepadButton, injectFCTrampoline, type Patch } from "@decky/ui";
 import { createElement, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { appendGameHeaderEntries } from "./game-header-entries";
 import { SessionCache } from "./cache";
@@ -38,12 +38,12 @@ function useMenuTarget(appId: number) {
   return active && result.appId === appId ? result.target : null;
 }
 
-function GameMenuButton({ appId, onOpen }: { appId: number; onOpen: (target: MenuTarget) => void }) {
+function GameMenuButton({ appId, onOpen, Row }: { appId: number; Row: React.ComponentType<any>; onOpen: (target: MenuTarget) => void }) {
   const target = useMenuTarget(appId);
   const locale = useSyncExternalStore(subscribeLanguage, getPluginLanguage);
   if (!target) return null;
-  return <Focusable role="button" className={mainMenuAppRunningClasses.NavigationMenuItem}
-    onActivate={() => onOpen(target)} onClick={() => onOpen(target)}>{translate(locale, "Nexus Achievements")}</Focusable>;
+  return <Row text={translate(locale, "Nexus Achievements")} disabled={false} active={false}
+    onActivate={() => onOpen(target)} />;
 }
 
 function GameViewAchievements({ appId, icon, onOpen }: { appId: number; icon: ReactNode; onOpen: (target: MenuTarget) => void }) {
@@ -154,6 +154,47 @@ function GameViewAchievements({ appId, icon, onOpen }: { appId: number; icon: Re
   </>;
 }
 
+function isStandalone(component: unknown) {
+  return typeof component === "function" && component.toString().includes("StandaloneAppRunningControls");
+}
+
+// The bundled Steam client keeps the running controls private. Follow the app
+// sibling of the main navigation list, skipping the remote stream controls.
+export function createRunningMenuPatch(onOpen: (target: MenuTarget) => void) {
+  const controls = (tree: any) => {
+    const siblings = tree?.props?.children?.props?.children;
+    return Array.isArray(siblings) && siblings.find(node =>
+      node?.props?.app?.appid && typeof node.type === "function" && "visible" in node.props);
+  };
+  const patch = runningControlsPatch(onOpen, [controls]);
+  return (tree: any) => {
+    if (controls(tree)) patch([], tree);
+  };
+}
+
+function runningControlsPatch(onOpen: (target: MenuTarget) => void, steps: Array<(tree: any) => any>) {
+  return createReactTreePatcher([
+    ...steps,
+    (tree: any) => findInReactTree(tree, node => node?.props?.app && typeof node?.type === "function"),
+    (tree: any) => findInReactTree(tree, node => node?.props?.app && node?.props?.navRef),
+  ], (args: any[], tree: any) => {
+    const appId = args[0]?.app?.appid;
+    const box = findInReactTree(tree, node => Array.isArray(node?.props?.children?.[0])
+      && node.props.children[0].some((entry: any) => entry?.props?.text && entry.props.onActivate));
+    if (!appId || !box) return tree;
+    const [rows, ...rest] = box.props.children;
+    if (rows.some((entry: any) => entry?.key === "nexus-game-achievements")) return tree;
+    const template = rows.find((entry: any) => entry?.props?.text && entry.props.onActivate);
+    const details = rows.findIndex((entry: any) => entry?.key === "details");
+    const exit = rows.findIndex((entry: any) => entry?.key === "exit");
+    const items = [...rows];
+    items.splice(details >= 0 ? details + 1 : exit >= 0 ? exit : items.length, 0,
+      <GameMenuButton key="nexus-game-achievements" Row={template.type} appId={appId} onOpen={onOpen} />);
+    box.props.children = [items, ...rest];
+    return tree;
+  }, "NexusRunningGameButton");
+}
+
 // Steam's React structures are private, so confine their dynamic shapes to this boundary.
 export function installGameMenuButtons(onOpen: (target: MenuTarget) => void, icon: ReactNode): () => void {
   const patches: Patch[] = [];
@@ -178,31 +219,15 @@ export function installGameMenuButtons(onOpen: (target: MenuTarget) => void, ico
     return route;
   });
 
-  const module = findModule((value: any) => typeof value === "object" && Object.values(value).some((entry: any) =>
-    typeof entry === "function" && entry.toString().includes("#AppOverlay_GameDetails") && entry.toString().includes("#AppOverlay_Resume")));
+  // Older clients also expose a standalone overlay outside MainNavMenuContainer.
+  const module = findModule((value: any) => value && typeof value === "object" && Object.values(value).some(isStandalone));
   if (module) {
     for (const component of Object.values(module) as any[]) {
-      if (typeof component !== "function" || !(/collapsible:!0/.test(component.toString()) && /focusedColumn/.test(component.toString())
-          || component.toString().includes('"StandaloneAppRunningControls"'))) continue;
+      if (!isStandalone(component)) continue;
       const trampoline = injectFCTrampoline(component);
-      patches.push(afterPatch(trampoline, "component", createReactTreePatcher([
-        (tree: any) => findInReactTree(tree, (node: any) => node?.props?.app && typeof node?.type === "function"),
-        (tree: any) => findInReactTree(tree, (node: any) => node?.props?.app && node?.props?.navRef),
-      ], (args: any[], tree: any) => {
-        const appId = args[0]?.app?.appid;
-        const box = findInReactTree(tree, (node: any) => Array.isArray(node?.props?.children)
-          && Array.isArray(node.props.children[0]) && node.props.children[0].some((entry: any) => entry?.props?.text && entry?.props?.onActivate));
-        if (appId && box && !box.props.children[0].some((entry: any) => entry?.key === "nexus-game-achievements")) {
-          const items = [...box.props.children[0]];
-          const details = items.findIndex((entry: any) => entry?.key === "details");
-          items.splice(details >= 0 ? details + 1 : Math.max(0, items.length - 1), 0,
-            <GameMenuButton key="nexus-game-achievements" appId={appId} onOpen={onOpen} />);
-          box.props.children = [items, ...box.props.children.slice(1)];
-        }
-        return tree;
-      }, "NexusRunningGameButton")));
+      patches.push(afterPatch(trampoline, "component", runningControlsPatch(onOpen, [])));
     }
-  } else console.warn("Nexus: Steam running-game menu integration is unavailable on this Steam build.");
+  }
   return () => {
     setGameMenuEnabled(false);
     targetCache.clear();
