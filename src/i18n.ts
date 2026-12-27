@@ -8,7 +8,7 @@ export type PluginLanguage = "en" | "ru" | "uk";
 export type PluginLanguagePreference = PluginLanguage | "system";
 export type Message = keyof typeof english;
 const catalogs: Record<PluginLanguage, Record<Message, string>> = { en: english, ru: russian, uk: ukrainian };
-export const pluginLanguages = [{ data: "system", label: "SteamOS language" }, { data: "ru", label: "Русский" }, { data: "uk", label: "Українська" }, { data: "en", label: "English" }];
+export const pluginLanguages = [{ data: "system", label: "System default" }, { data: "ru", label: "Русский" }, { data: "uk", label: "Українська" }, { data: "en", label: "English" }];
 export const pluginLocales: Record<PluginLanguage, string> = { en: "en-US", ru: "ru-RU", uk: "uk-UA" };
 let language: PluginLanguagePreference = "system";
 export function resolveSystemLanguage(value?: string): PluginLanguage {

@@ -29,7 +29,7 @@ import { FaEye, FaEyeSlash, FaPlay, FaTrophy, FaSignInAlt, FaLink, FaUnlink, FaE
 import { fitNotificationPopup } from "./notification-popup";
 import { NotificationAudio, observePopupSound, shouldSuppressNexusSound, type PopupPlayback, type SoundFiles } from "./notification-audio";
 import { installProfileGamerscore, setProfileGamerscoreEnabled, saveProfileGamerscore, useProfileGamerscore, refreshProfileGamerscore } from "./profile-gamerscore";
-import { installGameMenuButtons, invalidateGameMenuCache, setGameMenuEnabled, saveGameMenuButton, type MenuTarget } from "./game-menu";
+import { createRunningMenuPatch, installGameMenuButtons, invalidateGameMenuCache, setGameMenuEnabled, saveGameMenuButton, type MenuTarget } from "./game-menu";
 import { installSteamMainMenuEntry } from "./steam-main-menu";
 import { RareIcon, MythicIcon, TAIcon } from "./achievement-icons";
 import { compareAchievements, type AchievementSort, type SortDirection } from "./achievement-sorting";
@@ -158,7 +158,7 @@ function TAAccount({ gameTitleId }: { gameTitleId?: string } = {}) {
       const result = await (disconnect ? disconnectTASession() : connectTASession());
       setSession(result);
       if (result.error) setError(result.error === "browser_unavailable"
-        ? "Keep TrueAchievements open in the Steam browser, then try connecting again."
+        ? "Keep TrueAchievements open in the built-in browser, then try connecting again."
         : result.error === "login_required" ? "Finish signing in on TrueAchievements, then connect again."
         : "Could not connect TA session.");
       else notifyTASessionChanged();
@@ -166,7 +166,7 @@ function TAAccount({ gameTitleId }: { gameTitleId?: string } = {}) {
     finally { setBusy(false); }
   };
   const connected = session.status === "connected" || session.status === "saved";
-  const description = t(busy ? "Connecting…" : connected ? "TA session saved on this device." : session.status === "expired" ? "TA session expired. Sign in again." : "Sign in in the Steam browser, then connect your session here.");
+  const description = t(busy ? "Connecting…" : connected ? "TA session saved on this device." : session.status === "expired" ? "TA session expired. Sign in again." : "Sign in using the built-in browser, then connect your session here.");
   if (gameTitleId) {
     const iconStyle = { width: 36, minWidth: 36, height: 36, padding: 0, display: "flex", alignItems: "center", justifyContent: "center" };
     return <div className="nexus-ta-row">
@@ -275,7 +275,7 @@ function PluginLanguageSelector() {
   const [error, setError] = useState(false);
   return <div>
     <DropdownItem label={t("Plugin language")} description={t("Changes the plugin interface only.")}
-      selectedOption={preference} rgOptions={pluginLanguages.map(option => option.data === "system" ? { ...option, label: t("SteamOS language") } : option)}
+      selectedOption={preference} rgOptions={pluginLanguages.map(option => option.data === "system" ? { ...option, label: t("System default") } : option)}
       onChange={async option => {
         if (saving) return;
         setSaving(true); setError(false);
@@ -1332,9 +1332,9 @@ function Content({ setSteamMenuVisible }: { setSteamMenuVisible: (visible: boole
       <SettingsGroup title={t("Achievement tracker")}>
         <PanelSectionRow><TrackerControls quickAccess /></PanelSectionRow>
       </SettingsGroup>
-      <SettingsGroup title={t("Steam integration")}>
+      <SettingsGroup title={t("Menus and interface")}>
         <PanelSectionRow>
-          <ToggleField label={t("Show Nexus Achievements in the STEAM menu")}
+          <ToggleField label={t("Show in the main menu")}
             checked={settings.steam_menu_entry ?? true} disabled={steamMenuSaving} onChange={async enabled => {
               setSteamMenuSaving(true);
               setSteamMenuError(false);
@@ -1345,7 +1345,7 @@ function Content({ setSteamMenuVisible }: { setSteamMenuVisible: (visible: boole
               } catch { setSteamMenuError(true); }
               finally { setSteamMenuSaving(false); }
             }} />
-          {steamMenuError && <div role="alert">{t("Could not save STEAM menu visibility.")}</div>}
+          {steamMenuError && <div role="alert">{t("Could not save main menu settings.")}</div>}
         </PanelSectionRow>
         <PanelSectionRow>
           <ToggleField label={t("Show Nexus Achievements in game menus")} description={t("Add a button to the running game menu and library page.")}
@@ -1360,7 +1360,7 @@ function Content({ setSteamMenuVisible }: { setSteamMenuVisible: (visible: boole
           {gameMenuError && <div role="alert">{t("Could not save game menu preference.")}</div>}
         </PanelSectionRow>
         <PanelSectionRow>
-          <ToggleField label={t("Show profile Gamerscore in status bar")} description={t("Display your Xbox profile’s total Gamerscore in the SteamOS header.")}
+          <ToggleField label={t("Show profile Gamerscore in status bar")} description={t("Display your Xbox profile’s total Gamerscore in the top bar.")}
             checked={settings.profile_gamerscore ?? false} onChange={async enabled => {
               setProfileScoreError(false);
               try {
@@ -1519,7 +1519,8 @@ export default definePlugin(() => {
   }
   routerHook.addRoute(STEAM_MENU_ROUTE, SteamMenuPopupRoute, { exact: true });
   // Keep the mounted component identity stable for other Steam menu patches.
-  const removeSteamMainMenuEntry = installSteamMainMenuEntry(STEAM_MENU_ROUTE, <FaTrophy />, () => steamMenuVisible);
+  const removeSteamMainMenuEntry = installSteamMainMenuEntry(STEAM_MENU_ROUTE, <FaTrophy />, () => steamMenuVisible,
+    createRunningMenuPatch(openGameAchievements));
   const listener = addEventListener<[AchievementEvent]>("achievement", async event => {
     void refreshTrackerState(true);
     await settingsReady;

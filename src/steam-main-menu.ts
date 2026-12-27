@@ -29,7 +29,7 @@ function choosePosition(event?: Event) {
   ), event?.currentTarget ?? undefined);
 }
 
-function patchMountedMenu(route: string, icon: ReactNode, isVisible: () => boolean): (() => void) | undefined {
+function patchMountedMenu(route: string, icon: ReactNode, isVisible: () => boolean, patchRunning?: (tree: any) => void): (() => void) | undefined {
   const root = document.getElementById("root");
   if (!root) return;
   const menu = findInReactTree(getReactRoot(root), fiber => fiber?.memoizedProps?.navID === "MainNavMenuContainer");
@@ -47,6 +47,7 @@ function patchMountedMenu(route: string, icon: ReactNode, isVisible: () => boole
 
   function renderMenu(this: unknown, ...args: unknown[]) {
     const tree = render.apply(this, args);
+    if (active) patchRunning?.(tree);
     const list = tree?.props?.children?.props?.children?.[0];
     if (typeof list?.type !== "function") return tree;
     const renderList = list.type;
@@ -97,13 +98,13 @@ function patchMountedMenu(route: string, icon: ReactNode, isVisible: () => boole
   };
 }
 
-export function installSteamMainMenuEntry(route: string, icon: ReactNode, isVisible: () => boolean): () => void {
+export function installSteamMainMenuEntry(route: string, icon: ReactNode, isVisible: () => boolean, patchRunning?: (tree: any) => void): () => void {
   let dispose: (() => void) | undefined;
   let attempts = 0;
   const timer = setInterval(tryMount, 2000);
   function tryMount() {
     try {
-      dispose = patchMountedMenu(route, icon, isVisible);
+      dispose = patchMountedMenu(route, icon, isVisible, patchRunning);
     } catch (error) {
       console.debug("Nexus: unable to patch the mounted Steam menu.", error);
     }
